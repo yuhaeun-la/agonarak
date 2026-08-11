@@ -39,13 +39,17 @@ export const getMembers = unstable_cache(
       const attendanceRate = pastMeetingsCount > 0 ? (attendedMeetings / pastMeetingsCount) * 100 : 0
 
       return {
-        ...member,
+        id: member.id,
+        nickname: member.nickname,
+        contact: member.contact || '',
+        avatarUrl: member.avatarUrl,
+        isActive: member.isActive,
+        role: member.role,
         attendanceStats: {
           totalMeetings: pastMeetingsCount,
           attendedMeetings,
           attendanceRate: Math.round(attendanceRate * 100) / 100
-        },
-        attendances: undefined
+        }
       }
     })
   },

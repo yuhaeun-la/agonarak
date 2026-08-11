@@ -23,7 +23,12 @@ export const getMeetings = unstable_cache(
     })
 
     return meetings.map(meeting => ({
-      ...meeting,
+      id: meeting.id,
+      title: meeting.title,
+      date: meeting.date.toISOString(),
+      location: meeting.location || '',
+      memo: meeting.memo || '',
+      createdAt: meeting.createdAt.toISOString(),
       attendances: meeting.attendances.map((att) => ({
         member: att.member,
         status: att.status
