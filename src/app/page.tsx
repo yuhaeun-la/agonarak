@@ -10,6 +10,13 @@ import {
   MapPin,
   ArrowRight,
   Loader2,
+  Trophy,
+  TrendingUp,
+  TrendingDown,
+  Minus,
+  Sparkles,
+  Award,
+  Flame
 } from 'lucide-react'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { StarRatingDisplay } from '@/components/ui/star-rating'
@@ -17,7 +24,10 @@ import {
   getDashboardStats,
   getUpcomingMeeting,
   getTopRatedBook,
-  getRecentBooks
+  getRecentBooks,
+  getFunRecords,
+  getMonthlyStats,
+  getRandomBook
 } from '@/lib/data/dashboard'
 
 function formatDateTime(dateString: string) {
@@ -140,6 +150,179 @@ async function TopRatedBookSection() {
   )
 }
 
+// Fun records component (배지)
+async function FunRecordsSection() {
+  const records = await getFunRecords()
+
+  if (!records.longestStreak && !records.highestRater && !records.topReviewer) {
+    return null
+  }
+
+  return (
+    <div className="mb-10">
+      <p className="text-xs tracking-widest uppercase text-muted-foreground mb-3">🏅 아고나락 기록실</p>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        {records.longestStreak && (
+          <div className="border rounded-lg p-4 text-center">
+            <Flame className="h-5 w-5 mx-auto mb-2 text-orange-500" />
+            <p className="text-xs text-muted-foreground mb-1">가장 긴 연속 참석</p>
+            <div className="flex items-center justify-center gap-2 mt-2">
+              <Avatar className="h-6 w-6">
+                <AvatarImage src={records.longestStreak.avatarUrl || ''} alt={records.longestStreak.nickname} />
+                <AvatarFallback className="bg-muted text-muted-foreground text-xs">
+                  {records.longestStreak.nickname.charAt(0)}
+                </AvatarFallback>
+              </Avatar>
+              <div>
+                <p className="text-sm font-medium">{records.longestStreak.nickname}</p>
+                <p className="text-xs text-muted-foreground">{records.longestStreak.streak}회 연속</p>
+              </div>
+            </div>
+          </div>
+        )}
+        {records.highestRater && (
+          <div className="border rounded-lg p-4 text-center">
+            <Trophy className="h-5 w-5 mx-auto mb-2 text-yellow-500" />
+            <p className="text-xs text-muted-foreground mb-1">최고 평점 폭격기</p>
+            <div className="flex items-center justify-center gap-2 mt-2">
+              <Avatar className="h-6 w-6">
+                <AvatarImage src={records.highestRater.avatarUrl || ''} alt={records.highestRater.nickname} />
+                <AvatarFallback className="bg-muted text-muted-foreground text-xs">
+                  {records.highestRater.nickname.charAt(0)}
+                </AvatarFallback>
+              </Avatar>
+              <div>
+                <p className="text-sm font-medium">{records.highestRater.nickname}</p>
+                <p className="text-xs text-muted-foreground">평균 {records.highestRater.avgRating}점</p>
+              </div>
+            </div>
+          </div>
+        )}
+        {records.topReviewer && (
+          <div className="border rounded-lg p-4 text-center">
+            <Award className="h-5 w-5 mx-auto mb-2 text-blue-500" />
+            <p className="text-xs text-muted-foreground mb-1">숨은 평론가</p>
+            <div className="flex items-center justify-center gap-2 mt-2">
+              <Avatar className="h-6 w-6">
+                <AvatarImage src={records.topReviewer.avatarUrl || ''} alt={records.topReviewer.nickname} />
+                <AvatarFallback className="bg-muted text-muted-foreground text-xs">
+                  {records.topReviewer.nickname.charAt(0)}
+                </AvatarFallback>
+              </Avatar>
+              <div>
+                <p className="text-sm font-medium">{records.topReviewer.nickname}</p>
+                <p className="text-xs text-muted-foreground">노트 {records.topReviewer.noteCount}개</p>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// Monthly stats component (이달의 통계)
+async function MonthlyStatsSection() {
+  const stats = await getMonthlyStats()
+
+  const getTrendIcon = (change: number) => {
+    if (change > 0) return <TrendingUp className="h-3 w-3 text-green-500" />
+    if (change < 0) return <TrendingDown className="h-3 w-3 text-red-500" />
+    return <Minus className="h-3 w-3 text-muted-foreground" />
+  }
+
+  const getTrendText = (change: number) => {
+    if (change > 0) return `+${change}`
+    if (change < 0) return `${change}`
+    return '―'
+  }
+
+  return (
+    <div className="mb-10">
+      <p className="text-xs tracking-widest uppercase text-muted-foreground mb-3">📌 이달의 아고나락</p>
+      <div className="grid grid-cols-3 gap-3">
+        <div className="border rounded-lg p-4">
+          <p className="text-xs text-muted-foreground mb-1">새 책</p>
+          <div className="flex items-baseline gap-2">
+            <p className="text-2xl font-semibold">{stats.newBooks.count}</p>
+            <div className="flex items-center gap-1 text-xs">
+              {getTrendIcon(stats.newBooks.change)}
+              <span className={stats.newBooks.change > 0 ? 'text-green-500' : stats.newBooks.change < 0 ? 'text-red-500' : 'text-muted-foreground'}>
+                {getTrendText(stats.newBooks.change)}
+              </span>
+            </div>
+          </div>
+        </div>
+        <div className="border rounded-lg p-4">
+          <p className="text-xs text-muted-foreground mb-1">참석률</p>
+          <div className="flex items-baseline gap-2">
+            <p className="text-2xl font-semibold">{stats.attendanceRate.rate}%</p>
+            <div className="flex items-center gap-1 text-xs">
+              {getTrendIcon(stats.attendanceRate.change)}
+              <span className={stats.attendanceRate.change > 0 ? 'text-green-500' : stats.attendanceRate.change < 0 ? 'text-red-500' : 'text-muted-foreground'}>
+                {getTrendText(stats.attendanceRate.change)}
+              </span>
+            </div>
+          </div>
+        </div>
+        <div className="border rounded-lg p-4">
+          <p className="text-xs text-muted-foreground mb-1">평균 평점</p>
+          <div className="flex items-baseline gap-2">
+            <p className="text-2xl font-semibold">{stats.avgRating.rating || '―'}</p>
+            {stats.avgRating.rating > 0 && (
+              <div className="flex items-center gap-1 text-xs">
+                {getTrendIcon(stats.avgRating.change)}
+                <span className={stats.avgRating.change > 0 ? 'text-green-500' : stats.avgRating.change < 0 ? 'text-red-500' : 'text-muted-foreground'}>
+                  {getTrendText(stats.avgRating.change)}
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// Random book component (오늘의 랜덤픽)
+async function RandomBookSection() {
+  const randomBook = await getRandomBook()
+
+  if (!randomBook) return null
+
+  return (
+    <div className="mb-10">
+      <p className="text-xs tracking-widest uppercase text-muted-foreground mb-3">🎲 오늘의 랜덤픽</p>
+      <Link href={`/books/${randomBook.id}`}>
+        <Card className="hover:border-muted-foreground/30 transition-colors">
+          <CardContent className="p-5">
+            <div className="flex items-center gap-4">
+              <Sparkles className="h-8 w-8 text-yellow-500 flex-shrink-0" />
+              <div className="min-w-0 flex-1">
+                <p className="text-lg font-medium font-[family-name:var(--font-heading)] truncate">{randomBook.title}</p>
+                <p className="text-sm text-muted-foreground">{randomBook.author}</p>
+                <div className="flex items-center gap-2 mt-2">
+                  <StarRatingDisplay rating={randomBook.rating} />
+                  <span className="text-xs text-muted-foreground">·</span>
+                  <div className="flex items-center gap-1">
+                    <Avatar className="h-4 w-4">
+                      <AvatarImage src={randomBook.addedByAvatarUrl || ''} alt={randomBook.addedBy} />
+                      <AvatarFallback className="bg-muted text-muted-foreground text-[8px]">
+                        {randomBook.addedBy.charAt(0)}
+                      </AvatarFallback>
+                    </Avatar>
+                    <span className="text-xs text-muted-foreground">{randomBook.addedBy}님 추천</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </Link>
+    </div>
+  )
+}
+
 // Recent books component
 async function RecentBooksSection() {
   const recentBooks = await getRecentBooks()
@@ -229,6 +412,21 @@ export default function Home() {
         {/* 최고 평점 */}
         <Suspense fallback={<LoadingFallback />}>
           <TopRatedBookSection />
+        </Suspense>
+
+        {/* 이달의 통계 */}
+        <Suspense fallback={<LoadingFallback />}>
+          <MonthlyStatsSection />
+        </Suspense>
+
+        {/* 재미있는 기록 */}
+        <Suspense fallback={<LoadingFallback />}>
+          <FunRecordsSection />
+        </Suspense>
+
+        {/* 오늘의 랜덤픽 */}
+        <Suspense fallback={<LoadingFallback />}>
+          <RandomBookSection />
         </Suspense>
 
         {/* 최근 추가된 책 */}
