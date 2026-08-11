@@ -7,17 +7,6 @@ const getCachedMeetings = unstable_cache(
   async () => {
     const meetings = await prisma.meeting.findMany({
       include: {
-        books: {
-          include: {
-            book: {
-              select: {
-                id: true,
-                title: true,
-                author: true
-              }
-            }
-          }
-        },
         attendances: {
           include: {
             member: {
@@ -37,7 +26,6 @@ const getCachedMeetings = unstable_cache(
 
     return meetings.map(meeting => ({
       ...meeting,
-      books: meeting.books.map((mb) => mb.book),
       attendances: meeting.attendances.map((att) => ({
         member: att.member,
         status: att.status
@@ -130,17 +118,6 @@ export async function POST(request: NextRequest) {
     const meeting = await prisma.meeting.findUnique({
       where: { id: result.id },
       include: {
-        books: {
-          include: {
-            book: {
-              select: {
-                id: true,
-                title: true,
-                author: true
-              }
-            }
-          }
-        },
         attendances: {
           include: {
             member: {
@@ -158,11 +135,9 @@ export async function POST(request: NextRequest) {
     // 데이터 구조 변환
     const transformedMeeting = {
       ...meeting,
-      books: meeting?.books.map((mb) => mb.book),
       attendances: meeting?.attendances.map((att) => ({
         member: att.member,
         status: att.status
-
       }))
     }
 

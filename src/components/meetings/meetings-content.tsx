@@ -39,11 +39,6 @@ interface Meeting {
   date: string
   location: string
   memo: string
-  books: Array<{
-    id: string
-    title: string
-    author: string
-  }>
   attendances: Array<{
     member: {
       id: string
@@ -96,11 +91,7 @@ export function MeetingsContent({ initialMeetings, initialMembers }: MeetingsCon
     const searchLower = searchTerm.toLowerCase()
     return meeting.location.toLowerCase().includes(searchLower) ||
            meeting.memo.toLowerCase().includes(searchLower) ||
-           meeting.title.toLowerCase().includes(searchLower) ||
-           meeting.books.some(book =>
-             book.title.toLowerCase().includes(searchLower) ||
-             book.author.toLowerCase().includes(searchLower)
-           )
+           meeting.title.toLowerCase().includes(searchLower)
   })
 
   const handleAddMeeting = async () => {
