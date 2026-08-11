@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { unstable_cache, revalidatePath } from 'next/cache'
+import { unstable_cache, revalidatePath, revalidateTag } from 'next/cache'
 import { prisma } from '@/lib/prisma'
 
 // 캐시된 책 상세 조회 함수
@@ -87,6 +87,9 @@ export async function DELETE(
     // 캐시 무효화
     revalidatePath('/api/books')
     revalidatePath(`/api/books/${id}`)
+    revalidatePath('/books')
+    revalidateTag('books', '')
+    revalidateTag('dashboard', '')
 
     return NextResponse.json(
       { message: 'Book deleted successfully' },
@@ -197,6 +200,11 @@ export async function PUT(
     // 캐시 무효화
     revalidatePath('/api/books')
     revalidatePath(`/api/books/${id}`)
+    revalidatePath('/books')
+    revalidatePath(`/books/${id}`)
+    revalidateTag('books', '')
+    revalidateTag(`book-${id}`, '')
+    revalidateTag('dashboard', '')
 
     return NextResponse.json(updatedBook, { status: 200 })
   } catch (error: unknown) {

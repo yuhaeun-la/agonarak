@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { revalidatePath } from 'next/cache'
+import { revalidatePath, revalidateTag } from 'next/cache'
 import { prisma } from '@/lib/prisma'
 
 // PUT - 멤버 수정
@@ -32,6 +32,9 @@ export async function PUT(
 
     // 캐시 무효화
     revalidatePath('/api/members')
+    revalidatePath('/members')
+    revalidateTag('members', '')
+    revalidateTag('dashboard', '')
 
     return NextResponse.json(member)
   } catch (error: unknown) {
@@ -72,6 +75,9 @@ export async function DELETE(
 
     // 캐시 무효화
     revalidatePath('/api/members')
+    revalidatePath('/members')
+    revalidateTag('members', '')
+    revalidateTag('dashboard', '')
 
     return NextResponse.json({ message: 'Member deleted successfully' })
   } catch (error: unknown) {

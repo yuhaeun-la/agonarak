@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { unstable_cache, revalidatePath } from 'next/cache'
+import { unstable_cache, revalidatePath, revalidateTag } from 'next/cache'
 import { prisma } from '@/lib/prisma'
 import type { Member } from '@prisma/client'
 
@@ -111,6 +111,9 @@ export async function POST(request: NextRequest) {
 
     // 캐시 무효화
     revalidatePath('/api/members')
+    revalidatePath('/members')
+    revalidateTag('members', '')
+    revalidateTag('dashboard', '')
 
     return NextResponse.json(member, { status: 201 })
   } catch (error: unknown) {

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { revalidateTag } from 'next/cache'
+import { revalidatePath, revalidateTag } from 'next/cache'
 import { prisma } from '@/lib/prisma'
 
 // GET - 모임 상세 조회
@@ -60,6 +60,8 @@ export async function PUT(
     })
 
     // 캐시 무효화
+    revalidatePath('/api/meetings')
+    revalidatePath('/meetings')
     revalidateTag('meetings', '')
     revalidateTag('photos', '')
     revalidateTag('dashboard', '')
@@ -69,6 +71,42 @@ export async function PUT(
     console.error('Failed to update meeting:', error)
     return NextResponse.json(
       { error: 'Failed to update meeting' },
+      { status: 500 }
+    )
+  }
+}
+
+// DELETE - 모임 삭제
+export async function DELETE(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await params
+
+    await prisma.meeting.delete({
+      where: { id }
+    })
+
+    // 캐시 무효화
+    revalidatePath('/api/meetings')
+    revalidatePath('/meetings')
+    revalidateTag('meetings', '')
+    revalidateTag('dashboard', '')
+
+    return NextResponse.json({ message: 'Meeting deleted successfully' })
+  } catch (error: unknown) {
+    console.error('Failed to delete meeting:', error)
+
+    if (error && typeof error === 'object' && 'code' in error && error.code === 'P2025') {
+      return NextResponse.json(
+        { error: 'Meeting not found' },
+        { status: 404 }
+      )
+    }
+
+    return NextResponse.json(
+      { error: 'Failed to delete meeting' },
       { status: 500 }
     )
   }
