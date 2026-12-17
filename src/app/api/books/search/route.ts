@@ -1,15 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
 
-interface NaverBookItem {
+interface KakaoBook {
   title: string
-  author: string
+  authors: string[]
   publisher: string
-  isbn: string
-  image: string
+  isbn: string // "ISBN10 ISBN13", 둘 중 하나만 있을 수도 있음
+  thumbnail: string
 }
 
-interface NaverBookResponse {
-  items: NaverBookItem[]
+interface KakaoBookResponse {
+  documents: KakaoBook[]
 }
 
 export async function GET(request: NextRequest) {
@@ -20,11 +20,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.json([])
   }
 
-  const clientId = process.env.NAVER_CLIENT_ID
-  const clientSecret = process.env.NAVER_CLIENT_SECRET
+  const apiKey = process.env.KAKAO_REST_API_KEY
 
-  if (!clientId || !clientSecret) {
-    console.error('Naver API credentials not configured')
+  if (!apiKey) {
+    console.error('KAKAO_REST_API_KEY is not configured')
     return NextResponse.json(
       { error: 'Search service not configured' },
       { status: 500 }
@@ -33,33 +32,22 @@ export async function GET(request: NextRequest) {
 
   try {
     const response = await fetch(
-      `https://openapi.naver.com/v1/search/book.json?query=${encodeURIComponent(query)}&display=8`,
-      {
-        headers: {
-          'X-Naver-Client-Id': clientId,
-          'X-Naver-Client-Secret': clientSecret,
-        },
-      }
+      `https://dapi.kakao.com/v3/search/book?query=${encodeURIComponent(query)}&size=8`,
+      { headers: { Authorization: `KakaoAK ${apiKey}` } }
     )
 
     if (!response.ok) {
-      throw new Error(`Naver API request failed: ${response.status}`)
+      throw new Error(`Kakao API request failed: ${response.status}`)
     }
 
-    const data: NaverBookResponse = await response.json()
+    const data: KakaoBookResponse = await response.json()
 
-    if (!data.items) {
-      return NextResponse.json([])
-    }
-
-    const stripHtml = (str: string) => str.replace(/<[^>]*>/g, '')
-
-    const books = data.items.map((item) => ({
-      title: stripHtml(item.title),
-      author: stripHtml(item.author),
-      publisher: stripHtml(item.publisher),
-      isbn: item.isbn?.split(' ').pop() || '',
-      thumbnail: item.image || '',
+    const books = data.documents.map((book) => ({
+      title: book.title,
+      author: book.authors.join(', '),
+      publisher: book.publisher,
+      isbn: book.isbn.trim().split(' ').pop() || '',
+      thumbnail: book.thumbnail,
     }))
 
     return NextResponse.json(books)

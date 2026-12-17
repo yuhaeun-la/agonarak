@@ -100,6 +100,7 @@ export function BooksContent({ initialBooks, initialMembers }: BooksContentProps
   const [bookSearchResults, setBookSearchResults] = useState<SearchResult[]>([])
   const [isSearching, setIsSearching] = useState(false)
   const [showSearchResults, setShowSearchResults] = useState(false)
+  const [searchFailed, setSearchFailed] = useState(false)
   const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null)
   const searchContainerRef = useRef<HTMLDivElement>(null)
 
@@ -134,13 +135,16 @@ export function BooksContent({ initialBooks, initialMembers }: BooksContentProps
     setIsSearching(true)
     try {
       const response = await fetch(`/api/books/search?q=${encodeURIComponent(query)}`)
-      if (response.ok) {
-        const results = await response.json()
-        setBookSearchResults(results)
-        setShowSearchResults(true)
-      }
+      if (!response.ok) throw new Error(`Book search failed: ${response.status}`)
+      const results = await response.json()
+      setBookSearchResults(results)
+      setShowSearchResults(true)
+      setSearchFailed(false)
     } catch (error) {
       console.error('Book search error:', error)
+      setBookSearchResults([])
+      setShowSearchResults(false)
+      setSearchFailed(true)
     } finally {
       setIsSearching(false)
     }
@@ -148,6 +152,7 @@ export function BooksContent({ initialBooks, initialMembers }: BooksContentProps
 
   const handleBookSearchChange = (value: string) => {
     setBookSearchQuery(value)
+    setSearchFailed(false)
     setFormData(prev => ({ ...prev, title: value }))
 
     if (searchTimeoutRef.current) {
@@ -243,6 +248,7 @@ export function BooksContent({ initialBooks, initialMembers }: BooksContentProps
       addedByIds: [book.addedById]
     })
     setBookSearchQuery(book.title)
+    setSearchFailed(false)
     setIsEditDialogOpen(true)
   }
 
@@ -312,6 +318,7 @@ export function BooksContent({ initialBooks, initialMembers }: BooksContentProps
   const resetForm = () => {
     setFormData({ title: '', author: '', registeredDate: '', genres: [], notes: '', rating: 0, thumbnail: '', addedByIds: [] })
     setBookSearchQuery('')
+    setSearchFailed(false)
     setBookSearchResults([])
     setShowSearchResults(false)
     setError('')
@@ -375,6 +382,12 @@ export function BooksContent({ initialBooks, initialMembers }: BooksContentProps
           <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin text-muted-foreground" />
         )}
       </div>
+
+      {searchFailed && (
+        <p role="status" className="mt-1 text-xs text-muted-foreground">
+          지금은 책 검색이 되지 않아요. 제목과 저자를 직접 입력해 주세요.
+        </p>
+      )}
 
       {showSearchResults && bookSearchResults.length > 0 && (
         <div className="absolute z-50 w-full mt-1 bg-card border rounded-lg max-h-60 overflow-y-auto">
@@ -486,8 +499,8 @@ export function BooksContent({ initialBooks, initialMembers }: BooksContentProps
                     </div>
                   </div>
                   <div className="grid grid-cols-4 items-start gap-4">
-                    <Label htmlFor="notes" className="text-right pt-2">독서 노트</Label>
-                    <Textarea id="notes" value={formData.notes} onChange={(e) => setFormData({ ...formData, notes: e.target.value })} className="col-span-3" placeholder="책에 대한 메모나 감상을 적어보세요..." rows={3} />
+                    <Label htmlFor="notes" className="text-right pt-2">한줄평</Label>
+                    <Textarea id="notes" value={formData.notes} onChange={(e) => setFormData({ ...formData, notes: e.target.value })} className="col-span-3" placeholder="이 책에 대한 한줄평을 남겨보세요" rows={3} />
                   </div>
                 </div>
               )}
@@ -711,8 +724,8 @@ export function BooksContent({ initialBooks, initialMembers }: BooksContentProps
                 </div>
               </div>
               <div className="grid grid-cols-4 items-start gap-4">
-                <Label htmlFor="edit-notes" className="text-right pt-2">메모</Label>
-                <Textarea id="edit-notes" value={formData.notes} onChange={(e) => setFormData({ ...formData, notes: e.target.value })} className="col-span-3" placeholder="책에 대한 메모를 작성해주세요" rows={3} />
+                <Label htmlFor="edit-notes" className="text-right pt-2">한줄평</Label>
+                <Textarea id="edit-notes" value={formData.notes} onChange={(e) => setFormData({ ...formData, notes: e.target.value })} className="col-span-3" placeholder="이 책에 대한 한줄평을 남겨보세요" rows={3} />
               </div>
             </div>
 

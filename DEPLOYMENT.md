@@ -26,6 +26,7 @@ Vercel Dashboard에서 다음 환경 변수 추가:
 
 ```
 DATABASE_URL=postgresql://username:password@host:5432/database
+KAKAO_REST_API_KEY=카카오_REST_API_키
 ```
 
 ### 빌드 설정

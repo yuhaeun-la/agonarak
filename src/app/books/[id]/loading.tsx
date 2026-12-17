@@ -40,7 +40,7 @@ export default function BookDetailLoading() {
           </div>
         </div>
 
-        {/* 메모 */}
+        {/* 한줄평 */}
         <div>
           <Skeleton className="h-4 w-16 mb-3" />
           <div className="border rounded-lg p-4">
