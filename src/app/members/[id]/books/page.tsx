@@ -11,6 +11,7 @@ import { StarRatingDisplay } from '@/components/ui/star-rating'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { useMembers } from '@/hooks/useMembers'
 import { useBooks } from '@/hooks/useBooks'
+import { BookShelf } from '@/components/books/book-shelf'
 import type { Member } from '@/lib/api/members'
 import type { Book } from '@/lib/api/books'
 
@@ -134,6 +135,13 @@ export default function MemberBooksPage() {
             </div>
           </div>
         </div>
+
+        {/* 개인 책장 */}
+        {books.length > 0 && (
+          <div className="mb-10">
+            <BookShelf books={books} singleShelf />
+          </div>
+        )}
 
         {/* 통계 카드 4개 */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-10">

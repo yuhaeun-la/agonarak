@@ -6,16 +6,20 @@ import styles from './book-shelf.module.css'
 
 const COLORS = ['#2c4f63', '#195433', '#6b1405', '#494e68', '#7f7263', '#021f42', '#8a4a1c', '#2a2929']
 
-/** 책등이 보이게 꽂은 연도별 책장 */
-export function BookShelf({ books }: { books: ShelfBook[] }) {
+/** 책등이 보이게 꽂은 책장. 기본은 연도별 선반이고, singleShelf 면 한 선반에 모은다. */
+export function BookShelf({ books, singleShelf = false }: { books: ShelfBook[]; singleShelf?: boolean }) {
+  const byYear = shelvesByYear(books)
+  const shelves = singleShelf ? [{ year: '', books: byYear.flatMap((shelf) => shelf.books) }] : byYear
   return (
     <div className={styles.shelves}>
-      {shelvesByYear(books).map((shelf) => (
+      {shelves.map((shelf) => (
         <section key={shelf.year}>
-          <div className={styles.year}>
-            <h3>{shelf.year}</h3>
-            <span>{shelf.books.length}권</span>
-          </div>
+          {!singleShelf && (
+            <div className={styles.year}>
+              <h3>{shelf.year}</h3>
+              <span>{shelf.books.length}권</span>
+            </div>
+          )}
           <div className={styles.shelf}>
             {shelf.books.map((book) => {
               const spine = spineFor(book.title)
