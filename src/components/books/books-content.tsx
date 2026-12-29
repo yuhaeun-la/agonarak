@@ -33,6 +33,7 @@ import { BookOpen, Plus, Search, Filter, User, Edit, Trash2, Loader2, MoreHorizo
 import { StarRatingDisplay, StarRatingInput } from '@/components/ui/star-rating'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { useRouter } from 'next/navigation'
+import { BookShelf } from './book-shelf'
 
 interface Book {
   id: string
@@ -90,6 +91,7 @@ export function BooksContent({ initialBooks, initialMembers }: BooksContentProps
 
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedGenre, setSelectedGenre] = useState('all')
+  const [view, setView] = useState<'list' | 'shelf'>('list')
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false)
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -577,6 +579,14 @@ export function BooksContent({ initialBooks, initialMembers }: BooksContentProps
                   ))}
                 </SelectContent>
               </Select>
+              <div className="flex gap-1 sm:ml-auto" role="group" aria-label="보기 방식">
+                <Button size="sm" variant={view === 'list' ? 'default' : 'outline'} aria-pressed={view === 'list'} onClick={() => setView('list')}>
+                  목록
+                </Button>
+                <Button size="sm" variant={view === 'shelf' ? 'default' : 'outline'} aria-pressed={view === 'shelf'} onClick={() => setView('shelf')}>
+                  책장
+                </Button>
+              </div>
             </div>
 
             {/* 책 카드 그리드 */}
@@ -595,6 +605,8 @@ export function BooksContent({ initialBooks, initialMembers }: BooksContentProps
                   }
                 </p>
               </div>
+            ) : view === 'shelf' ? (
+              <BookShelf books={filteredBooks} />
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 {filteredBooks.map((book) => (
