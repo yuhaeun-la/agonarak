@@ -1,57 +1,22 @@
 import { unstable_cache } from 'next/cache'
 import { prisma } from '@/lib/prisma'
+import type { Member } from '@/lib/library'
 
+/** 연락처는 모든 화면에 실려 나가지 않도록 여기서 뺀다. */
 export const getMembers = unstable_cache(
-  async () => {
-    const now = new Date()
-
-    const pastMeetingsCount = await prisma.meeting.count({
-      where: {
-        date: {
-          lt: now
-        }
-      }
-    })
-
+  async (): Promise<Member[]> => {
     const members = await prisma.member.findMany({
-      include: {
-        attendances: {
-          include: {
-            meeting: {
-              select: {
-                date: true
-              }
-            }
-          }
-        }
-      },
-      orderBy: {
-        nickname: 'asc'
-      }
+      select: { id: true, nickname: true, avatarUrl: true, role: true, isActive: true },
+      orderBy: { nickname: 'asc' }
     })
 
-    return members.map(member => {
-      const attendedMeetings = member.attendances.filter(
-        attendance => attendance.status === 'ATTENDING' &&
-        new Date(attendance.meeting.date) < now
-      ).length
-
-      const attendanceRate = pastMeetingsCount > 0 ? (attendedMeetings / pastMeetingsCount) * 100 : 0
-
-      return {
-        id: member.id,
-        nickname: member.nickname,
-        contact: member.contact || '',
-        avatarUrl: member.avatarUrl,
-        isActive: member.isActive,
-        role: member.role,
-        attendanceStats: {
-          totalMeetings: pastMeetingsCount,
-          attendedMeetings,
-          attendanceRate: Math.round(attendanceRate * 100) / 100
-        }
-      }
-    })
+    return members.map((member) => ({
+      id: member.id,
+      name: member.nickname,
+      avatar: member.avatarUrl || null,
+      leader: member.role === 'LEADER',
+      active: member.isActive
+    }))
   },
   ['members-data'],
   {

@@ -1,10 +1,17 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import { Hahmlet } from "next/font/google";
 import "./globals.css";
-import { Providers } from "./providers";
+import { LibraryProvider } from "@/components/library/library-provider";
+import { TabBar } from "@/components/library/site-header";
+import { getLibrary } from "@/lib/data/library";
+
+const hahmlet = Hahmlet({ weight: "700", preload: false, variable: "--font-hahmlet" });
+
+export const revalidate = 60 // 60초 캐싱
 
 export const metadata: Metadata = {
-  title: "아고나락 - 독서 모임 관리",
-  description: "독서 모임을 위한 종합 관리 시스템",
+  title: { default: "아고나락", template: "%s - 아고나락" },
+  description: "독서 모임 아고나락의 책장",
   icons: {
     icon: '/icon.png',
     shortcut: '/icon.png',
@@ -12,13 +19,21 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
+
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const library = await getLibrary()
+
   return (
-    <html lang="ko">
+    <html lang="ko" className={hahmlet.variable}>
       <head>
         <link
           rel="stylesheet"
@@ -26,15 +41,12 @@ export default function RootLayout({
           crossOrigin="anonymous"
           href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"
         />
-        <link
-          rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap"
-        />
       </head>
-      <body className="antialiased" style={{ fontFamily: 'var(--font-pretendard)' }}>
-        <Providers>
-          {children}
-        </Providers>
+      <body className="antialiased">
+        <LibraryProvider library={library}>
+          <main>{children}</main>
+          <TabBar />
+        </LibraryProvider>
       </body>
     </html>
   );

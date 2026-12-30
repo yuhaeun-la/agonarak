@@ -1,6 +1,6 @@
 'use server'
 
-import { revalidatePath, revalidateTag } from 'next/cache'
+import { updateTag } from 'next/cache'
 import { prisma } from '@/lib/prisma'
 
 export async function addMeetingPhoto(data: {
@@ -18,7 +18,7 @@ export async function addMeetingPhoto(data: {
 
     // Limit to 5 photos per meeting
     if (photoCount >= 5) {
-      return { error: '모임당 최대 5장의 사진만 업로드할 수 있습니다.' }
+      return { error: '한 모임에 5장까지 올릴 수 있어요.' }
     }
 
     const photo = await prisma.meetingPhoto.create({
@@ -32,13 +32,11 @@ export async function addMeetingPhoto(data: {
       }
     })
 
-    revalidatePath('/gallery')
-    revalidateTag('photos', '')
-    revalidateTag('meetings', '')
+    updateTag('photos')
     return { success: true, photo }
   } catch (error) {
     console.error('Failed to add photo:', error)
-    return { error: '사진 추가에 실패했습니다.' }
+    return { error: '사진을 올리지 못했어요.' }
   }
 }
 
@@ -48,14 +46,10 @@ export async function deleteMeetingPhoto(photoId: string) {
       where: { id: photoId }
     })
 
-    revalidatePath('/gallery')
-    revalidateTag('photos', '')
-    revalidateTag('meetings', '')
+    updateTag('photos')
     return { success: true }
   } catch (error) {
     console.error('Failed to delete photo:', error)
-    return { error: '사진 삭제에 실패했습니다.' }
+    return { error: '사진을 삭제하지 못했어요.' }
   }
 }
-
-// Moved to /lib/data/photos.ts for caching

@@ -1,86 +1,57 @@
 'use server'
 
-import { revalidatePath, revalidateTag } from 'next/cache'
+import { Prisma } from '@prisma/client'
+import { updateTag } from 'next/cache'
 import { prisma } from '@/lib/prisma'
+import type { ActionResult } from './books'
 
-export async function createMemberAction(formData: {
-  nickname: string
-  role?: 'LEADER' | 'MEMBER'
+export interface MemberInput {
+  name: string
+  leader: boolean
+  avatar: string | null
+  /** 화면이 연락처를 아직 못 읽었으면 undefined 이고, 저장된 연락처를 그대로 둔다. */
   contact?: string
-  avatarUrl?: string | null
-}) {
+}
+
+async function run(failure: string, work: () => Promise<unknown>): Promise<ActionResult> {
   try {
-    let club = await prisma.club.findFirst()
-    if (!club) {
-      club = await prisma.club.create({
-        data: {
-          name: '아고나락',
-          description: '아고나락'
-        }
-      })
+    await work()
+    updateTag('members')
+    return { success: true }
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      return { success: false, error: '이미 있는 이름이에요.' }
     }
-
-    await prisma.member.create({
-      data: {
-        nickname: formData.nickname,
-        role: formData.role || 'MEMBER',
-        contact: formData.contact || '',
-        avatarUrl: formData.avatarUrl || null,
-        clubId: club.id
-      }
-    })
-
-    revalidatePath('/api/members')
-    revalidatePath('/members')
-    revalidateTag('members', '')
-    revalidateTag('dashboard', '')
-    return { success: true }
-  } catch (error) {
-    console.error('Failed to create member:', error)
-    return { success: false, error: error instanceof Error ? error.message : '멤버 추가에 실패했습니다.' }
+    console.error(failure, error)
+    return { success: false, error: failure }
   }
 }
 
-export async function updateMemberAction(id: string, formData: {
-  nickname: string
-  role?: 'LEADER' | 'MEMBER'
-  contact?: string
-  avatarUrl?: string | null
-}) {
-  try {
-    await prisma.member.update({
-      where: { id },
-      data: {
-        nickname: formData.nickname,
-        role: formData.role || 'MEMBER',
-        contact: formData.contact || '',
-        avatarUrl: formData.avatarUrl !== undefined ? (formData.avatarUrl || null) : undefined
-      }
-    })
+const toData = (input: MemberInput) => ({
+  nickname: input.name.trim(),
+  role: input.leader ? ('LEADER' as const) : ('MEMBER' as const),
+  avatarUrl: input.avatar,
+  contact: input.contact?.trim()
+})
 
-    revalidatePath('/api/members')
-    revalidatePath('/members')
-    revalidatePath(`/members/${id}`)
-    revalidateTag('members', '')
-    revalidateTag('dashboard', '')
-    return { success: true }
-  } catch (error) {
-    console.error('Failed to update member:', error)
-    return { success: false, error: error instanceof Error ? error.message : '멤버 수정에 실패했습니다.' }
-  }
+export async function createMemberAction(input: MemberInput) {
+  if (!input.name.trim()) return { success: false, error: '이름이 있어야 해요.' } satisfies ActionResult
+  return run('멤버를 추가하지 못했어요.', async () => {
+    const club = (await prisma.club.findFirst()) ?? (await prisma.club.create({ data: { name: '아고나락' } }))
+    await prisma.member.create({ data: { ...toData(input), clubId: club.id } })
+  })
 }
 
+export async function updateMemberAction(id: string, input: MemberInput) {
+  if (!input.name.trim()) return { success: false, error: '이름이 있어야 해요.' } satisfies ActionResult
+  return run('프로필을 저장하지 못했어요.', () => prisma.member.update({ where: { id }, data: toData(input) }))
+}
+
+/** 책과 한줄평은 이름 없이 남고, 참석 기록은 함께 지워진다. */
 export async function deleteMemberAction(id: string) {
-  try {
+  return run('멤버를 삭제하지 못했어요.', async () => {
     await prisma.member.delete({ where: { id } })
-
-    revalidatePath('/api/members')
-    revalidatePath('/members')
-    revalidateTag('members', '')
-    revalidateTag('dashboard', '')
-    return { success: true }
-  } catch (error) {
-    console.error('Failed to delete member:', error)
-    return { success: false, error: error instanceof Error ? error.message : '멤버 삭제에 실패했습니다.' }
-  }
+    updateTag('books')
+    updateTag('meetings')
+  })
 }

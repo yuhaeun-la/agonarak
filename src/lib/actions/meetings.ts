@@ -1,123 +1,58 @@
 'use server'
 
-import { revalidatePath, revalidateTag } from 'next/cache'
+import { updateTag } from 'next/cache'
+import { fromKst } from '@/lib/dates'
 import { prisma } from '@/lib/prisma'
+import type { ActionResult } from './books'
 
-export async function createMeetingAction(formData: {
+export interface MeetingInput {
+  title: string
   date: string
   time: string
-  location: string
-  memo?: string
-  title?: string
-  attendees?: string[]
-}) {
+  place: string
+  memo: string
+  attendees: string[]
+}
+
+async function run(failure: string, work: () => Promise<unknown>): Promise<ActionResult> {
   try {
-    let club = await prisma.club.findFirst()
-    if (!club) {
-      club = await prisma.club.create({
-        data: {
-          name: '아고나락',
-          description: '아고나락'
-        }
-      })
-    }
-
-    const dateTime = new Date(`${formData.date}T${formData.time}`)
-
-    await prisma.$transaction(async (tx) => {
-      const meeting = await tx.meeting.create({
-        data: {
-          title: formData.title || '모임',
-          date: dateTime,
-          location: formData.location,
-          memo: formData.memo || '',
-          clubId: club.id
-        }
-      })
-
-      if (formData.attendees && formData.attendees.length > 0) {
-        for (const memberId of formData.attendees) {
-          await tx.attendance.create({
-            data: {
-              meetingId: meeting.id,
-              memberId,
-              status: 'ATTENDING'
-            }
-          })
-        }
-      }
-    })
-
-    revalidatePath('/api/meetings')
-    revalidatePath('/meetings')
-    revalidateTag('meetings', '')
-    revalidateTag('dashboard', '')
+    await work()
+    updateTag('meetings')
     return { success: true }
   } catch (error) {
-    console.error('Failed to create meeting:', error)
-    return { success: false, error: error instanceof Error ? error.message : '모임 추가에 실패했습니다.' }
+    console.error(failure, error)
+    return { success: false, error: failure }
   }
 }
 
-export async function updateMeetingAction(id: string, formData: {
-  date: string
-  time: string
-  location: string
-  memo?: string
-  title?: string
-  attendees?: string[]
-}) {
-  try {
-    const dateTime = new Date(`${formData.date}T${formData.time}`)
+const toData = (input: MeetingInput) => ({
+  title: input.title.trim() || '모임',
+  date: fromKst(input.date, input.time),
+  location: input.place.trim(),
+  memo: input.memo.trim()
+})
 
-    await prisma.$transaction(async (tx) => {
-      await tx.meeting.update({
-        where: { id },
-        data: {
-          title: formData.title || '모임',
-          date: dateTime,
-          location: formData.location,
-          memo: formData.memo || ''
-        }
-      })
+const toAttendances = (input: MeetingInput) =>
+  input.attendees.map((memberId) => ({ memberId, status: 'ATTENDING' as const }))
 
-      await tx.attendance.deleteMany({ where: { meetingId: id } })
-
-      if (formData.attendees && formData.attendees.length > 0) {
-        for (const memberId of formData.attendees) {
-          await tx.attendance.create({
-            data: {
-              meetingId: id,
-              memberId,
-              status: 'ATTENDING'
-            }
-          })
-        }
-      }
+export async function createMeetingAction(input: MeetingInput) {
+  return run('모임을 저장하지 못했어요.', async () => {
+    const club = (await prisma.club.findFirst()) ?? (await prisma.club.create({ data: { name: '아고나락' } }))
+    await prisma.meeting.create({
+      data: { ...toData(input), clubId: club.id, attendances: { create: toAttendances(input) } }
     })
+  })
+}
 
-    revalidatePath('/api/meetings')
-    revalidatePath('/meetings')
-    revalidateTag('meetings', '')
-    revalidateTag('dashboard', '')
-    return { success: true }
-  } catch (error) {
-    console.error('Failed to update meeting:', error)
-    return { success: false, error: error instanceof Error ? error.message : '모임 수정에 실패했습니다.' }
-  }
+export async function updateMeetingAction(id: string, input: MeetingInput) {
+  return run('모임을 저장하지 못했어요.', () =>
+    prisma.meeting.update({
+      where: { id },
+      data: { ...toData(input), attendances: { deleteMany: {}, create: toAttendances(input) } }
+    })
+  )
 }
 
 export async function deleteMeetingAction(id: string) {
-  try {
-    await prisma.meeting.delete({ where: { id } })
-
-    revalidatePath('/api/meetings')
-    revalidatePath('/meetings')
-    revalidateTag('meetings', '')
-    revalidateTag('dashboard', '')
-    return { success: true }
-  } catch (error) {
-    console.error('Failed to delete meeting:', error)
-    return { success: false, error: error instanceof Error ? error.message : '모임 삭제에 실패했습니다.' }
-  }
+  return run('모임을 삭제하지 못했어요.', () => prisma.meeting.delete({ where: { id } }))
 }
