@@ -1,0 +1,148 @@
+.stage {
+  --w: clamp(92px, 11.5vw, 178px);
+  --h: calc(var(--w) * 1.48);
+  --t: calc(var(--w) * 0.15);
+  --rise: 0.46;
+  position: absolute;
+  inset: 0;
+  perspective: 1500px;
+  perspective-origin: 62% -12%;
+}
+
+.row {
+  position: absolute;
+  right: 5vw;
+  bottom: 5%;
+  width: var(--w);
+  height: var(--h);
+  transform-style: preserve-3d;
+}
+
+/* i = 0이 오른쪽 맨 앞, 뒤로 갈수록 왼쪽으로 멀어진다 */
+.book {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transform: translate3d(
+      calc(var(--i) * var(--w) * -0.5),
+      calc(var(--lift, 0) * var(--h) * var(--rise) * -1),
+      calc(var(--i) * var(--w) * -0.22 + var(--lift, 0) * var(--w) * 0.2)
+    )
+    rotateY(24deg);
+}
+
+.body {
+  position: absolute;
+  inset: 0;
+  display: block;
+  transform-style: preserve-3d;
+  animation: rise 0.95s cubic-bezier(0.16, 1, 0.3, 1) var(--delay) backwards;
+}
+
+.body:focus-visible {
+  outline: none;
+}
+
+.body:focus-visible .cover {
+  outline: 3px solid #fff;
+  outline-offset: -3px;
+}
+
+.cover,
+.spine,
+.pagesTop {
+  position: absolute;
+  backface-visibility: hidden;
+}
+
+.cover {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: var(--spine);
+  border-radius: 1px 2px 2px 1px;
+}
+
+.spine {
+  top: 0;
+  left: 0;
+  width: var(--t);
+  height: 100%;
+  background: linear-gradient(90deg, rgb(0 0 0 / 0.45), rgb(0 0 0 / 0.15)), var(--spine);
+  transform-origin: left;
+  transform: translateZ(calc(var(--t) * -1)) rotateY(-90deg);
+}
+
+.pagesTop {
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: var(--t);
+  background: repeating-linear-gradient(0deg, #e9e0cf 0 1px, #cfc4ae 1px 2px);
+  transform-origin: top;
+  transform: translateZ(calc(var(--t) * -1)) rotateX(90deg);
+}
+
+.caption {
+  position: absolute;
+  left: max(1.5rem, calc((100vw - 64rem) / 2 + 1.5rem));
+  bottom: 1.75rem;
+  display: flex;
+  flex-direction: column;
+  max-width: 20rem;
+  color: #fff;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.5;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.caption[data-visible='true'] {
+  opacity: 1;
+}
+
+.caption span + span {
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: rgb(255 255 255 / 0.65);
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(260%);
+  }
+}
+
+@media (max-width: 1023px) {
+  .stage {
+    --w: 17vw;
+    --rise: 0.16;
+  }
+}
+
+@media (max-width: 639px) {
+  .stage {
+    --w: 30vw;
+    perspective: 1000px;
+  }
+
+  .row {
+    right: 7vw;
+    bottom: 7%;
+  }
+}
+
+@media (hover: none) {
+  .caption {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .body {
+    animation: none;
+  }
+}

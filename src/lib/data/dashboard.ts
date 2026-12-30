@@ -1,5 +1,6 @@
 import { unstable_cache } from 'next/cache'
 import { prisma } from '@/lib/prisma'
+import { attendanceRate, longestStreak } from '@/lib/attendance'
 
 const START_DATE = new Date('2022-03-19')
 
@@ -10,7 +11,7 @@ export const getDashboardStats = unstable_cache(
 
     const [members, totalMeetings, books] = await Promise.all([
       prisma.member.findMany({ select: { id: true } }),
-      prisma.meeting.count(),
+      prisma.meeting.count({ where: { date: { lt: now } } }),
       prisma.book.findMany({ select: { title: true, author: true } })
     ])
 
@@ -26,7 +27,7 @@ export const getDashboardStats = unstable_cache(
       totalMembers: members.length,
     }
   },
-  ['dashboard-stats'],
+  ['dashboard-stats-v2'],
   {
     revalidate: 60,
     tags: ['dashboard', 'members', 'meetings', 'books']
@@ -79,6 +80,7 @@ export const getTopRatedBook = unstable_cache(
     if (!book) return null
 
     return {
+      id: book.id,
       title: book.title,
       author: book.author,
       rating: book.rating || 0,
@@ -86,36 +88,67 @@ export const getTopRatedBook = unstable_cache(
       addedByAvatarUrl: book.addedBy?.avatarUrl || null,
     }
   },
-  ['dashboard-top-rated-book'],
+  ['dashboard-top-rated-book-v2'],
   {
     revalidate: 60,
     tags: ['dashboard', 'books']
   }
 )
 
+// 히어로 책장: 표지가 있는 책을 최근 순으로, 같은 책은 한 번만
+export const getShelfBooks = unstable_cache(
+  async () => {
+    const books = await prisma.book.findMany({
+      where: { thumbnail: { startsWith: 'http' } },
+      select: { id: true, title: true, author: true, thumbnail: true },
+      orderBy: { createdAt: 'desc' }
+    })
+
+    const unique = new Map<string, { id: string; title: string; author: string; thumbnail: string }>()
+    for (const book of books) {
+      const key = `${book.title}-${book.author}`
+      if (book.thumbnail && !unique.has(key)) unique.set(key, { ...book, thumbnail: book.thumbnail })
+    }
+    return [...unique.values()].slice(0, 30)
+  },
+  ['dashboard-shelf-books-v2'],
+  {
+    revalidate: 60,
+    tags: ['dashboard', 'books']
+  }
+)
+
+// 최근 추가된 책: 여러 멤버가 함께 등록한 책은 한 권으로 묶는다
 export const getRecentBooks = unstable_cache(
   async () => {
     const books = await prisma.book.findMany({
-      include: {
-        addedBy: { select: { nickname: true, avatarUrl: true } },
-        genres: { include: { genre: { select: { name: true } } } }
+      select: {
+        id: true,
+        title: true,
+        author: true,
+        thumbnail: true,
+        addedBy: { select: { id: true, nickname: true, avatarUrl: true } }
       },
       orderBy: { createdAt: 'desc' },
-      take: 5
+      take: 40
     })
 
-    return books.map((b) => ({
-      id: b.id,
-      title: b.title,
-      author: b.author,
-      thumbnail: b.thumbnail || null,
-      genres: b.genres.map((bg) => bg.genre.name),
-      addedBy: b.addedBy?.nickname || 'Unknown',
-      addedByAvatarUrl: b.addedBy?.avatarUrl || null,
-      createdAt: b.createdAt.toISOString()
-    }))
+    const grouped = new Map<string, {
+      id: string
+      title: string
+      author: string
+      thumbnail: string | null
+      readers: { id: string; nickname: string; avatarUrl: string | null }[]
+    }>()
+    for (const { addedBy, ...book } of books) {
+      const key = `${book.title}-${book.author}`
+      const entry = grouped.get(key) ?? { ...book, readers: [] }
+      if (addedBy && !entry.readers.some((reader) => reader.id === addedBy.id)) entry.readers.push(addedBy)
+      grouped.set(key, entry)
+    }
+    return [...grouped.values()].slice(0, 6)
   },
-  ['dashboard-recent-books'],
+  ['dashboard-recent-books-v2'],
   {
     revalidate: 60,
     tags: ['dashboard', 'books']
@@ -127,61 +160,37 @@ export const getFunRecords = unstable_cache(
   async () => {
     const now = new Date()
 
-    // 모든 멤버의 참석 데이터 가져오기
-    const members = await prisma.member.findMany({
-      include: {
-        attendances: {
-          include: {
-            meeting: {
-              select: {
-                date: true,
-                id: true
-              }
-            }
+    const [members, pastMeetings] = await Promise.all([
+      prisma.member.findMany({
+        include: {
+          attendances: {
+            where: { status: 'ATTENDING' },
+            select: { meetingId: true }
           },
-          orderBy: {
-            meeting: {
-              date: 'asc'
+          books: {
+            select: {
+              rating: true,
+              notes: true
             }
-          }
-        },
-        books: {
-          select: {
-            rating: true,
-            notes: true
           }
         }
-      }
-    })
+      }),
+      // 참석 기록을 아직 안 남긴 모임 때문에 연속 기록이 끊기지 않게 뺀다
+      prisma.meeting.findMany({
+        where: { date: { lt: now }, attendances: { some: {} } },
+        select: { id: true },
+        orderBy: { date: 'asc' }
+      })
+    ])
+    const meetingIds = pastMeetings.map((meeting) => meeting.id)
 
     // 가장 긴 연속 참석 계산
-    let longestStreak = { nickname: '', streak: 0, avatarUrl: null as string | null }
+    let longest = { nickname: '', streak: 0, avatarUrl: null as string | null }
 
     members.forEach(member => {
-      const attendedMeetings = member.attendances
-        .filter(a => a.status === 'ATTENDING')
-        .map(a => ({ date: a.meeting.date, id: a.meeting.id }))
-        .sort((a, b) => a.date.getTime() - b.date.getTime())
-
-      let currentStreak = 0
-      let maxStreak = 0
-
-      for (let i = 0; i < attendedMeetings.length; i++) {
-        if (i === 0) {
-          currentStreak = 1
-        } else {
-          // 연속된 모임인지 확인 (단순히 순서대로 참석했는지)
-          currentStreak++
-        }
-        maxStreak = Math.max(maxStreak, currentStreak)
-      }
-
-      if (maxStreak > longestStreak.streak) {
-        longestStreak = {
-          nickname: member.nickname,
-          streak: maxStreak,
-          avatarUrl: member.avatarUrl
-        }
+      const streak = longestStreak(meetingIds, new Set(member.attendances.map((a) => a.meetingId)))
+      if (streak > longest.streak) {
+        longest = { nickname: member.nickname, streak, avatarUrl: member.avatarUrl }
       }
     })
 
@@ -217,12 +226,12 @@ export const getFunRecords = unstable_cache(
     })
 
     return {
-      longestStreak: longestStreak.streak > 0 ? longestStreak : null,
+      longestStreak: longest.streak > 0 ? longest : null,
       highestRater: highestRater.avgRating > 0 ? highestRater : null,
       topReviewer: topReviewer.noteCount > 0 ? topReviewer : null
     }
   },
-  ['dashboard-fun-records'],
+  ['dashboard-fun-records-v2'],
   {
     revalidate: 60,
     tags: ['dashboard', 'members', 'meetings', 'books']
@@ -252,46 +261,21 @@ export const getMonthlyStats = unstable_cache(
       })
     ])
 
-    // 이번 달 모임과 참석률
-    const thisMonthMeetings = await prisma.meeting.findMany({
-      where: {
-        date: {
-          gte: startOfMonth,
-          lt: now
-        }
-      },
-      include: {
-        attendances: {
-          select: { status: true }
-        }
-      }
-    })
-
-    const lastMonthMeetings = await prisma.meeting.findMany({
-      where: {
-        date: {
-          gte: startOfLastMonth,
-          lt: startOfMonth
-        }
-      },
-      include: {
-        attendances: {
-          select: { status: true }
-        }
-      }
-    })
-
-    const calcAttendanceRate = (meetings: any[]) => {
-      if (meetings.length === 0) return 0
-      const totalAttendances = meetings.reduce((sum, m) => sum + m.attendances.length, 0)
-      const attended = meetings.reduce((sum, m) =>
-        sum + m.attendances.filter((a: any) => a.status === 'ATTENDING').length, 0
-      )
-      return totalAttendances > 0 ? Math.round((attended / totalAttendances) * 100) : 0
+    // 이번 달 참석률 (참석자만 기록되므로 전체 멤버 수를 기준으로 계산)
+    const attendeeCounts = async (gte: Date, lt: Date) => {
+      const meetings = await prisma.meeting.findMany({
+        where: { date: { gte, lt } },
+        select: { _count: { select: { attendances: { where: { status: 'ATTENDING' } } } } }
+      })
+      return meetings.map((meeting) => meeting._count.attendances)
     }
-
-    const thisMonthAttendance = calcAttendanceRate(thisMonthMeetings)
-    const lastMonthAttendance = calcAttendanceRate(lastMonthMeetings)
+    const [memberCount, thisMonthAttendees, lastMonthAttendees] = await Promise.all([
+      prisma.member.count({ where: { isActive: true } }),
+      attendeeCounts(startOfMonth, now),
+      attendeeCounts(startOfLastMonth, startOfMonth)
+    ])
+    const thisMonthAttendance = attendanceRate(thisMonthAttendees, memberCount)
+    const lastMonthAttendance = attendanceRate(lastMonthAttendees, memberCount)
 
     // 평균 평점
     const [thisMonthRatings, lastMonthRatings] = await Promise.all([
@@ -314,8 +298,8 @@ export const getMonthlyStats = unstable_cache(
       })
     ])
 
-    const calcAvgRating = (books: any[]) => {
-      if (books.length === 0) return 0
+    const calcAvgRating = (books: { rating: number | null }[]) => {
+      if (books.length === 0) return null
       const sum = books.reduce((total, b) => total + (b.rating || 0), 0)
       return Math.round((sum / books.length) * 10) / 10
     }
@@ -323,22 +307,17 @@ export const getMonthlyStats = unstable_cache(
     const thisMonthAvgRating = calcAvgRating(thisMonthRatings)
     const lastMonthAvgRating = calcAvgRating(lastMonthRatings)
 
+    // 비교할 값이 한쪽이라도 없으면 변화량도 보여주지 않는다
+    const change = (current: number | null, previous: number | null) =>
+      current === null || previous === null ? null : Math.round((current - previous) * 10) / 10
+
     return {
-      newBooks: {
-        count: thisMonthBooks,
-        change: thisMonthBooks - lastMonthBooks
-      },
-      attendanceRate: {
-        rate: thisMonthAttendance,
-        change: thisMonthAttendance - lastMonthAttendance
-      },
-      avgRating: {
-        rating: thisMonthAvgRating,
-        change: Math.round((thisMonthAvgRating - lastMonthAvgRating) * 10) / 10
-      }
+      newBooks: { value: thisMonthBooks, change: change(thisMonthBooks, lastMonthBooks) },
+      attendanceRate: { value: thisMonthAttendance, change: change(thisMonthAttendance, lastMonthAttendance) },
+      avgRating: { value: thisMonthAvgRating, change: change(thisMonthAvgRating, lastMonthAvgRating) }
     }
   },
-  ['dashboard-monthly-stats'],
+  ['dashboard-monthly-stats-v2'],
   {
     revalidate: 60,
     tags: ['dashboard', 'books', 'meetings']
@@ -371,12 +350,13 @@ export const getRandomBook = unstable_cache(
       title: book.title,
       author: book.author,
       rating: book.rating || 0,
+      notes: book.notes?.trim() || null,
       thumbnail: book.thumbnail || null,
       addedBy: book.addedBy?.nickname || 'Unknown',
       addedByAvatarUrl: book.addedBy?.avatarUrl || null
     }
   },
-  ['dashboard-random-book'],
+  ['dashboard-random-book-v2'],
   {
     revalidate: 60,
     tags: ['dashboard', 'books']

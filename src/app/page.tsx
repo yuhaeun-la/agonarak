@@ -1,439 +1,337 @@
 import Link from 'next/link'
-import { Suspense } from 'react'
+import { Suspense, type ReactNode } from 'react'
+import { ArrowRight, BookOpen } from 'lucide-react'
 import { Navbar } from '@/components/layout/navbar'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
-import {
-  Calendar,
-  BookOpen,
-  Clock,
-  MapPin,
-  ArrowRight,
-  Loader2,
-  Trophy,
-  TrendingUp,
-  TrendingDown,
-  Minus,
-  Sparkles,
-  Award,
-  Flame
-} from 'lucide-react'
+import { BookRow } from '@/components/dashboard/book-row'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 import { StarRatingDisplay } from '@/components/ui/star-rating'
+import { coverUrl, displayAuthor, displayTitle } from '@/lib/book-display'
 import {
   getDashboardStats,
-  getUpcomingMeeting,
-  getTopRatedBook,
-  getRecentBooks,
   getFunRecords,
   getMonthlyStats,
-  getRandomBook
+  getRandomBook,
+  getRecentBooks,
+  getShelfBooks,
+  getTopRatedBook,
+  getUpcomingMeeting
 } from '@/lib/data/dashboard'
 
-function formatDateTime(dateString: string) {
+export const revalidate = 60 // 60초 동안 캐시
+
+const container = 'mx-auto max-w-5xl px-4 sm:px-6'
+const heroHeight = 'h-[480px] sm:h-[680px] lg:h-[min(78svh,800px)] lg:min-h-[520px]'
+
+function formatMeetingDate(dateString: string) {
   const date = new Date(dateString)
   return {
     date: date.toLocaleDateString('ko-KR', {
       timeZone: 'Asia/Seoul',
       month: 'long',
       day: 'numeric',
-      weekday: 'short'
+      weekday: 'long'
     }),
     time: date.toLocaleTimeString('ko-KR', {
       timeZone: 'Asia/Seoul',
-      hour: '2-digit',
+      hour: 'numeric',
       minute: '2-digit'
     })
   }
 }
 
-// Stats component - loads first (fastest query)
-async function StatsSection() {
-  const stats = await getDashboardStats()
+function SectionTitle({ children }: { children: ReactNode }) {
+  return <h2 className="text-lg font-semibold tracking-tight">{children}</h2>
+}
 
+function Face({ name, url, className }: { name: string; url: string | null; className?: string }) {
   return (
-    <div className="mb-10">
-      <p className="text-xs tracking-widest uppercase text-muted-foreground mb-3">아고나락</p>
-      <div className="text-5xl sm:text-6xl font-normal font-[family-name:var(--font-heading)] tracking-tight leading-none">
-        D+{stats.daysSinceStart}
-      </div>
-      <p className="text-sm text-muted-foreground mt-3">2022. 3. 19 ~</p>
-      <p className="text-sm text-muted-foreground mt-1">
-        {stats.totalBooks}권 · {stats.totalMeetings}회 모임 · {stats.totalMembers}명
-      </p>
-    </div>
+    <Avatar className={className} title={name}>
+      <AvatarImage src={url || ''} alt={name} className="object-cover" />
+      <AvatarFallback className="bg-muted text-muted-foreground text-xs">{name.charAt(0)}</AvatarFallback>
+    </Avatar>
   )
 }
 
-// Upcoming meetings component
-async function UpcomingMeetingsSection() {
-  const nextMeeting = await getUpcomingMeeting()
-
+function Cover({ title, thumbnail }: { title: string; thumbnail: string | null }) {
   return (
-    <div className="mb-10">
-      <p className="text-xs tracking-widest uppercase text-muted-foreground mb-3">다가오는 모임</p>
-      {nextMeeting ? (
-        <Card>
-          <CardContent className="p-5">
-            <div className="flex items-start justify-between">
-              <div className="min-w-0 flex-1">
-                <p className="text-lg font-medium font-[family-name:var(--font-heading)]">
-                  {formatDateTime(nextMeeting.date).date}
-                </p>
-                <div className="flex items-center gap-3 mt-2 text-sm text-muted-foreground">
-                  <span className="flex items-center gap-1">
-                    <Clock className="h-3.5 w-3.5" />
-                    {formatDateTime(nextMeeting.date).time}
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <MapPin className="h-3.5 w-3.5" />
-                    {nextMeeting.location || '장소 미정'}
-                  </span>
-                </div>
-                {nextMeeting.title && (
-                  <p className="text-sm text-foreground mt-2">{nextMeeting.title}</p>
-                )}
-                {nextMeeting.books.length > 0 && (
-                  <p className="text-xs text-muted-foreground mt-1">
-                    {nextMeeting.books.map(b => b.title).join(', ')}
-                  </p>
-                )}
-              </div>
-              <Button variant="ghost" size="sm" asChild className="flex-shrink-0 text-muted-foreground">
-                <Link href="/meetings">
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
+    <div className="aspect-[2/3] w-full overflow-hidden rounded-sm bg-muted shadow-[0_4px_16px_rgb(0_0_0/0.12)]">
+      {thumbnail ? (
+        <img src={coverUrl(thumbnail)} alt="" loading="lazy" className="h-full w-full object-cover" />
       ) : (
-        <div className="text-center py-10 border rounded-lg">
-          <Calendar className="mx-auto h-10 w-10 text-muted-foreground/40 mb-3" />
-          <p className="text-sm text-muted-foreground mb-3">예정된 모임이 없습니다</p>
-          <Button variant="outline" size="sm" asChild>
-            <Link href="/meetings">모임 추가하기</Link>
-          </Button>
+        <div className="flex h-full flex-col justify-between p-3 text-muted-foreground">
+          <span className="line-clamp-4 text-sm font-medium">{displayTitle(title)}</span>
+          <BookOpen className="h-4 w-4" aria-hidden="true" />
         </div>
       )}
     </div>
   )
 }
 
-// Top rated book component
-async function TopRatedBookSection() {
-  const topRatedBook = await getTopRatedBook()
-
-  if (!topRatedBook) return null
+async function Hero() {
+  const [stats, books] = await Promise.all([getDashboardStats(), getShelfBooks()])
 
   return (
-    <div className="mb-10">
-      <p className="text-xs tracking-widest uppercase text-muted-foreground mb-3">최고 평점</p>
-      <div className="flex items-center gap-3 p-3 border rounded-lg">
-        <div className="min-w-0 flex-1 flex items-center gap-3">
+    <header className={`relative overflow-clip bg-[#0a0a0a] text-white ${heroHeight}`}>
+      <div className={`${container} pt-8 sm:pt-10 lg:flex lg:items-end lg:justify-between`}>
+        <h1 className="font-display -ml-[0.04em] text-[26vw] sm:text-[23vw] lg:text-[min(19vw,16rem)] leading-[0.85] tracking-[-0.03em] tabular-nums">
+          <span className="sr-only">아고나락, 모임을 시작한 지 </span>
+          D+{stats.daysSinceStart}
+        </h1>
+        <p className="mt-3 text-sm leading-relaxed text-white/70 lg:mt-0 lg:pb-3 lg:text-right">
+          2022년 3월 19일부터
+          <br />
+          책 {stats.totalBooks}권, 모임 {stats.totalMeetings}회, 멤버 {stats.totalMembers}명
+        </p>
+      </div>
+      {books.length > 0 && <BookRow books={books} />}
+    </header>
+  )
+}
+
+async function NextMeeting() {
+  const meeting = await getUpcomingMeeting()
+  const when = meeting && formatMeetingDate(meeting.date)
+
+  return (
+    <section className="border-b bg-card">
+      <div className={`${container} flex flex-col gap-5 py-8 sm:flex-row sm:items-center sm:justify-between sm:py-10`}>
+        {meeting && when ? (
+          <div className="min-w-0">
+            <h2 className="text-sm text-muted-foreground">다음 모임</h2>
+            <p className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">
+              {when.date} {when.time}
+            </p>
+            <p className="mt-2 text-sm text-muted-foreground">
+              {[meeting.title, meeting.location || '장소 미정', ...meeting.books.map((book) => displayTitle(book.title))]
+                .filter(Boolean)
+                .join(', ')}
+            </p>
+          </div>
+        ) : (
           <div>
-            <p className="text-sm font-medium text-foreground truncate">{topRatedBook.title}</p>
-            <p className="text-xs text-muted-foreground">{topRatedBook.author}</p>
+            <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">다음 모임을 아직 안 정했어요</h2>
+            <p className="mt-2 text-sm text-muted-foreground">날짜를 정하면 여기에 바로 보여요.</p>
           </div>
-        </div>
-        <div className="flex items-center gap-2 flex-shrink-0">
-          <StarRatingDisplay rating={topRatedBook.rating} />
-          <Avatar className="h-5 w-5" title={topRatedBook.addedBy}>
-            <AvatarImage src={topRatedBook.addedByAvatarUrl || ''} alt={topRatedBook.addedBy} />
-            <AvatarFallback className="bg-muted text-muted-foreground text-[8px]">
-              {topRatedBook.addedBy.charAt(0)}
-            </AvatarFallback>
-          </Avatar>
-        </div>
+        )}
+        <Button asChild size="lg" className="self-start sm:self-auto">
+          <Link href="/meetings">
+            {meeting ? '모임 보기' : '모임 잡기'}
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+        </Button>
       </div>
-    </div>
+    </section>
   )
 }
 
-// Fun records component (배지)
-async function FunRecordsSection() {
-  const records = await getFunRecords()
-
-  if (!records.longestStreak && !records.highestRater && !records.topReviewer) {
-    return null
-  }
+async function TodaysBook() {
+  const book = await getRandomBook()
+  if (!book) return null
 
   return (
-    <div className="mb-10">
-      <p className="text-xs tracking-widest uppercase text-muted-foreground mb-3">🏅 아고나락 기록실</p>
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        {records.longestStreak && (
-          <div className="border rounded-lg p-4 text-center">
-            <Flame className="h-5 w-5 mx-auto mb-2 text-orange-500" />
-            <p className="text-xs text-muted-foreground mb-1">가장 긴 연속 참석</p>
-            <div className="flex items-center justify-center gap-2 mt-2">
-              <Avatar className="h-6 w-6">
-                <AvatarImage src={records.longestStreak.avatarUrl || ''} alt={records.longestStreak.nickname} />
-                <AvatarFallback className="bg-muted text-muted-foreground text-xs">
-                  {records.longestStreak.nickname.charAt(0)}
-                </AvatarFallback>
-              </Avatar>
-              <div>
-                <p className="text-sm font-medium">{records.longestStreak.nickname}</p>
-                <p className="text-xs text-muted-foreground">{records.longestStreak.streak}회 연속</p>
-              </div>
-            </div>
-          </div>
-        )}
-        {records.highestRater && (
-          <div className="border rounded-lg p-4 text-center">
-            <Trophy className="h-5 w-5 mx-auto mb-2 text-yellow-500" />
-            <p className="text-xs text-muted-foreground mb-1">최고 평점 폭격기</p>
-            <div className="flex items-center justify-center gap-2 mt-2">
-              <Avatar className="h-6 w-6">
-                <AvatarImage src={records.highestRater.avatarUrl || ''} alt={records.highestRater.nickname} />
-                <AvatarFallback className="bg-muted text-muted-foreground text-xs">
-                  {records.highestRater.nickname.charAt(0)}
-                </AvatarFallback>
-              </Avatar>
-              <div>
-                <p className="text-sm font-medium">{records.highestRater.nickname}</p>
-                <p className="text-xs text-muted-foreground">평균 {records.highestRater.avgRating}점</p>
-              </div>
-            </div>
-          </div>
-        )}
-        {records.topReviewer && (
-          <div className="border rounded-lg p-4 text-center">
-            <Award className="h-5 w-5 mx-auto mb-2 text-blue-500" />
-            <p className="text-xs text-muted-foreground mb-1">숨은 평론가</p>
-            <div className="flex items-center justify-center gap-2 mt-2">
-              <Avatar className="h-6 w-6">
-                <AvatarImage src={records.topReviewer.avatarUrl || ''} alt={records.topReviewer.nickname} />
-                <AvatarFallback className="bg-muted text-muted-foreground text-xs">
-                  {records.topReviewer.nickname.charAt(0)}
-                </AvatarFallback>
-              </Avatar>
-              <div>
-                <p className="text-sm font-medium">{records.topReviewer.nickname}</p>
-                <p className="text-xs text-muted-foreground">노트 {records.topReviewer.noteCount}개</p>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
-  )
-}
-
-// Monthly stats component (이달의 통계)
-async function MonthlyStatsSection() {
-  const stats = await getMonthlyStats()
-
-  const getTrendIcon = (change: number) => {
-    if (change > 0) return <TrendingUp className="h-3 w-3 text-green-500" />
-    if (change < 0) return <TrendingDown className="h-3 w-3 text-red-500" />
-    return <Minus className="h-3 w-3 text-muted-foreground" />
-  }
-
-  const getTrendText = (change: number) => {
-    if (change > 0) return `+${change}`
-    if (change < 0) return `${change}`
-    return '―'
-  }
-
-  return (
-    <div className="mb-10">
-      <p className="text-xs tracking-widest uppercase text-muted-foreground mb-3">📌 이달의 아고나락</p>
-      <div className="grid grid-cols-3 gap-3">
-        <div className="border rounded-lg p-4">
-          <p className="text-xs text-muted-foreground mb-1">새 책</p>
-          <div className="flex items-baseline gap-2">
-            <p className="text-2xl font-semibold">{stats.newBooks.count}</p>
-            <div className="flex items-center gap-1 text-xs">
-              {getTrendIcon(stats.newBooks.change)}
-              <span className={stats.newBooks.change > 0 ? 'text-green-500' : stats.newBooks.change < 0 ? 'text-red-500' : 'text-muted-foreground'}>
-                {getTrendText(stats.newBooks.change)}
-              </span>
-            </div>
+    <section>
+      <SectionTitle>오늘 다시 꺼낸 책</SectionTitle>
+      <Link href={`/books/${book.id}`} className="group mt-5 flex gap-5 sm:gap-7">
+        <div className="w-28 flex-shrink-0 transition-transform duration-300 group-hover:-translate-y-1 sm:w-40">
+          <Cover title={book.title} thumbnail={book.thumbnail} />
+        </div>
+        <div className="flex min-w-0 flex-col">
+          <p className="text-xl font-semibold leading-snug tracking-tight sm:text-2xl">{displayTitle(book.title)}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{displayAuthor(book.author)}</p>
+          {book.notes && <p className="mt-4 line-clamp-4 text-base leading-relaxed">“{book.notes}”</p>}
+          <div className="mt-auto flex items-center gap-2 pt-4 text-sm text-muted-foreground">
+            <Face name={book.addedBy} url={book.addedByAvatarUrl} className="h-6 w-6" />
+            <span>{book.addedBy}</span>
+            <span className="sr-only">별점 {book.rating}점</span>
+            <StarRatingDisplay rating={book.rating} />
           </div>
         </div>
-        <div className="border rounded-lg p-4">
-          <p className="text-xs text-muted-foreground mb-1">참석률</p>
-          <div className="flex items-baseline gap-2">
-            <p className="text-2xl font-semibold">{stats.attendanceRate.rate}%</p>
-            <div className="flex items-center gap-1 text-xs">
-              {getTrendIcon(stats.attendanceRate.change)}
-              <span className={stats.attendanceRate.change > 0 ? 'text-green-500' : stats.attendanceRate.change < 0 ? 'text-red-500' : 'text-muted-foreground'}>
-                {getTrendText(stats.attendanceRate.change)}
-              </span>
-            </div>
-          </div>
-        </div>
-        <div className="border rounded-lg p-4">
-          <p className="text-xs text-muted-foreground mb-1">평균 평점</p>
-          <div className="flex items-baseline gap-2">
-            <p className="text-2xl font-semibold">{stats.avgRating.rating || '―'}</p>
-            {stats.avgRating.rating > 0 && (
-              <div className="flex items-center gap-1 text-xs">
-                {getTrendIcon(stats.avgRating.change)}
-                <span className={stats.avgRating.change > 0 ? 'text-green-500' : stats.avgRating.change < 0 ? 'text-red-500' : 'text-muted-foreground'}>
-                  {getTrendText(stats.avgRating.change)}
-                </span>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-// Random book component (오늘의 랜덤픽)
-async function RandomBookSection() {
-  const randomBook = await getRandomBook()
-
-  if (!randomBook) return null
-
-  return (
-    <div className="mb-10">
-      <p className="text-xs tracking-widest uppercase text-muted-foreground mb-3">🎲 오늘의 랜덤픽</p>
-      <Link href={`/books/${randomBook.id}`}>
-        <Card className="hover:border-muted-foreground/30 transition-colors">
-          <CardContent className="p-5">
-            <div className="flex items-center gap-4">
-              <Sparkles className="h-8 w-8 text-yellow-500 flex-shrink-0" />
-              <div className="min-w-0 flex-1">
-                <p className="text-lg font-medium font-[family-name:var(--font-heading)] truncate">{randomBook.title}</p>
-                <p className="text-sm text-muted-foreground">{randomBook.author}</p>
-                <div className="flex items-center gap-2 mt-2">
-                  <StarRatingDisplay rating={randomBook.rating} />
-                  <span className="text-xs text-muted-foreground">·</span>
-                  <div className="flex items-center gap-1">
-                    <Avatar className="h-4 w-4">
-                      <AvatarImage src={randomBook.addedByAvatarUrl || ''} alt={randomBook.addedBy} />
-                      <AvatarFallback className="bg-muted text-muted-foreground text-[8px]">
-                        {randomBook.addedBy.charAt(0)}
-                      </AvatarFallback>
-                    </Avatar>
-                    <span className="text-xs text-muted-foreground">{randomBook.addedBy}님 추천</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
       </Link>
-    </div>
+    </section>
   )
 }
 
-// Recent books component
-async function RecentBooksSection() {
-  const recentBooks = await getRecentBooks()
+function changeText(change: number | null, unit: string) {
+  if (change === null) return null
+  if (change === 0) return '지난달과 같아요'
+  return `지난달보다 ${Math.abs(change)}${unit} ${change > 0 ? '늘었어요' : '줄었어요'}`
+}
+
+async function ThisMonth() {
+  const stats = await getMonthlyStats()
+  const rows = [
+    { label: '새로 등록한 책', ...stats.newBooks, unit: '권', changeUnit: '권', empty: '' },
+    { label: '모임 참석률', ...stats.attendanceRate, unit: '%', changeUnit: '%p', empty: '아직 모임 기록이 없어요' },
+    { label: '평균 별점', ...stats.avgRating, unit: '점', changeUnit: '점', empty: '아직 별점이 없어요' }
+  ]
 
   return (
-    <div>
-      <p className="text-xs tracking-widest uppercase text-muted-foreground mb-3">최근 추가된 책</p>
-      {recentBooks.length === 0 ? (
-        <div className="text-center py-10 border rounded-lg">
-          <BookOpen className="mx-auto h-10 w-10 text-muted-foreground/40 mb-3" />
-          <p className="text-sm text-muted-foreground mb-3">등록된 책이 없습니다</p>
-          <Button variant="outline" size="sm" asChild>
-            <Link href="/books">책 추가하기</Link>
-          </Button>
-        </div>
+    <section>
+      <SectionTitle>이번 달</SectionTitle>
+      <dl className="mt-5 divide-y border-y">
+        {rows.map((row) => (
+          <div key={row.label} className="flex items-center justify-between gap-4 py-4">
+            <dt className="text-sm">
+              {row.label}
+              <span className="mt-0.5 block text-xs text-muted-foreground">
+                {row.value === null ? row.empty : changeText(row.change, row.changeUnit)}
+              </span>
+            </dt>
+            <dd className="font-display text-4xl leading-none tabular-nums">
+              {row.value === null ? (
+                <span className="text-muted-foreground" aria-label="기록 없음">–</span>
+              ) : (
+                <>
+                  {row.value}
+                  <span className="ml-0.5 font-sans text-sm text-muted-foreground">{row.unit}</span>
+                </>
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  )
+}
+
+async function Records() {
+  const [records, topBook] = await Promise.all([getFunRecords(), getTopRatedBook()])
+  const people = [
+    records.longestStreak && {
+      label: '가장 오래 연속 참석',
+      ...records.longestStreak,
+      value: records.longestStreak.streak,
+      unit: '회'
+    },
+    records.highestRater && {
+      label: '별점이 가장 후한 사람',
+      ...records.highestRater,
+      value: records.highestRater.avgRating,
+      unit: '점'
+    },
+    records.topReviewer && {
+      label: '한줄평을 가장 많이 쓴 사람',
+      ...records.topReviewer,
+      value: records.topReviewer.noteCount,
+      unit: '개'
+    }
+  ].filter((record) => record !== null)
+
+  if (people.length === 0 && !topBook) return null
+
+  return (
+    <section>
+      <SectionTitle>기록실</SectionTitle>
+      <ul className="mt-5 grid grid-cols-2 gap-x-5 gap-y-8 sm:gap-x-8 lg:grid-cols-4">
+        {people.map((record) => (
+          <li key={record.label} className="flex flex-col border-t border-foreground pt-4">
+            <p className="text-sm text-muted-foreground">{record.label}</p>
+            <p className="mt-3 font-display text-5xl leading-none tabular-nums">
+              {record.value}
+              <span className="ml-0.5 font-sans text-sm text-muted-foreground">{record.unit}</span>
+            </p>
+            <div className="mt-4 flex items-center gap-2 text-sm font-medium">
+              <Face name={record.nickname} url={record.avatarUrl} className="h-7 w-7" />
+              {record.nickname}
+            </div>
+          </li>
+        ))}
+        {topBook && (
+          <li className="flex flex-col border-t border-foreground pt-4">
+            <p className="text-sm text-muted-foreground">별점이 가장 높은 책</p>
+            <p className="mt-3 font-display text-5xl leading-none tabular-nums">
+              {topBook.rating}
+              <span className="ml-0.5 font-sans text-sm text-muted-foreground">점</span>
+            </p>
+            <Link
+              href={`/books/${topBook.id}`}
+              className="mt-4 line-clamp-2 text-sm font-medium leading-7 underline-offset-4 hover:underline"
+            >
+              {displayTitle(topBook.title)}
+            </Link>
+          </li>
+        )}
+      </ul>
+    </section>
+  )
+}
+
+async function RecentBooks() {
+  const books = await getRecentBooks()
+
+  return (
+    <section>
+      <div className="flex items-center justify-between">
+        <SectionTitle>최근에 들어온 책</SectionTitle>
+        <Button asChild variant="ghost" size="sm" className="-mr-3">
+          <Link href="/books">
+            {books.length > 0 ? '모두 보기' : '책 추가하기'}
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+        </Button>
+      </div>
+      {books.length === 0 ? (
+        <p className="mt-4 text-sm text-muted-foreground">아직 등록한 책이 없어요. 첫 책을 추가해 보세요.</p>
       ) : (
-        <>
-          <div className="border rounded-lg divide-y">
-            {recentBooks.map((book) => (
-              <Link key={book.id} href={`/books/${book.id}`} className="flex items-center gap-3 p-3 hover:bg-muted/50 transition-colors">
-                {book.thumbnail ? (
-                  <img
-                    src={book.thumbnail}
-                    alt={book.title}
-                    className="h-12 w-9 rounded object-cover bg-muted flex-shrink-0"
-                  />
-                ) : (
-                  <div className="h-12 w-9 rounded bg-muted flex-shrink-0 flex items-center justify-center">
-                    <BookOpen className="h-4 w-4 text-muted-foreground/50" />
-                  </div>
-                )}
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-foreground truncate">{book.title}</p>
-                  <p className="text-xs text-muted-foreground">{book.author}</p>
+        <ul className="mt-5 grid grid-cols-3 gap-x-4 gap-y-7 sm:gap-x-5 lg:grid-cols-6">
+          {books.map((book) => (
+            <li key={book.id}>
+              <Link href={`/books/${book.id}`} className="group block">
+                <div className="transition-transform duration-300 group-hover:-translate-y-1">
+                  <Cover title={book.title} thumbnail={book.thumbnail} />
                 </div>
-                <div className="flex-shrink-0 hidden sm:flex items-center gap-2">
-                  <p className="text-xs text-muted-foreground">
-                    {book.genres.slice(0, 2).join(' · ')}
-                  </p>
-                  <Avatar className="h-5 w-5" title={book.addedBy}>
-                    <AvatarImage src={book.addedByAvatarUrl || ''} alt={book.addedBy} />
-                    <AvatarFallback className="bg-muted text-muted-foreground text-[8px]">
-                      {book.addedBy.charAt(0)}
-                    </AvatarFallback>
-                  </Avatar>
-                </div>
+                <p className="mt-3 line-clamp-2 text-sm font-medium leading-snug">{displayTitle(book.title)}</p>
+                <p className="mt-1 truncate text-xs text-muted-foreground">{displayAuthor(book.author)}</p>
               </Link>
-            ))}
-          </div>
-          <div className="text-center mt-4">
-            <Button variant="outline" size="sm" asChild>
-              <Link href="/books">모든 책 보기</Link>
-            </Button>
-          </div>
-        </>
+              <div className="mt-2 flex -space-x-1.5">
+                {book.readers.map((reader) => (
+                  <Face
+                    key={reader.id}
+                    name={reader.nickname}
+                    url={reader.avatarUrl}
+                    className="h-6 w-6 ring-2 ring-background"
+                  />
+                ))}
+              </div>
+            </li>
+          ))}
+        </ul>
       )}
-    </div>
+    </section>
   )
 }
-
-function LoadingFallback() {
-  return (
-    <div className="flex items-center justify-center py-8">
-      <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-    </div>
-  )
-}
-
-export const revalidate = 60 // 60초 동안 캐시
 
 export default function Home() {
   return (
     <div className="min-h-screen bg-background pb-16 sm:pb-0">
       <Navbar />
-
-      <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
-        {/* D+ 히어로 - 가장 빠름 */}
-        <Suspense fallback={<LoadingFallback />}>
-          <StatsSection />
+      <main>
+        <Suspense fallback={<div className={`bg-[#0a0a0a] ${heroHeight}`} />}>
+          <Hero />
+        </Suspense>
+        <Suspense fallback={<div className="h-40 border-b bg-card" />}>
+          <NextMeeting />
         </Suspense>
 
-        {/* 다가오는 모임 */}
-        <Suspense fallback={<LoadingFallback />}>
-          <UpcomingMeetingsSection />
-        </Suspense>
-
-        {/* 최고 평점 */}
-        <Suspense fallback={<LoadingFallback />}>
-          <TopRatedBookSection />
-        </Suspense>
-
-        {/* 이달의 통계 */}
-        <Suspense fallback={<LoadingFallback />}>
-          <MonthlyStatsSection />
-        </Suspense>
-
-        {/* 재미있는 기록 */}
-        <Suspense fallback={<LoadingFallback />}>
-          <FunRecordsSection />
-        </Suspense>
-
-        {/* 오늘의 랜덤픽 */}
-        <Suspense fallback={<LoadingFallback />}>
-          <RandomBookSection />
-        </Suspense>
-
-        {/* 최근 추가된 책 */}
-        <Suspense fallback={<LoadingFallback />}>
-          <RecentBooksSection />
-        </Suspense>
-      </div>
+        <div className={`${container} space-y-16 py-12 sm:space-y-24 sm:py-20`}>
+          <div className="grid gap-16 lg:grid-cols-[1.35fr_1fr] lg:gap-20">
+            <Suspense fallback={<Skeleton className="h-72" />}>
+              <TodaysBook />
+            </Suspense>
+            <Suspense fallback={<Skeleton className="h-72" />}>
+              <ThisMonth />
+            </Suspense>
+          </div>
+          <Suspense fallback={<Skeleton className="h-48" />}>
+            <Records />
+          </Suspense>
+          <Suspense fallback={<Skeleton className="h-72" />}>
+            <RecentBooks />
+          </Suspense>
+        </div>
+      </main>
     </div>
   )
 }
